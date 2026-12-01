@@ -64,16 +64,39 @@ function setScreen(s: Screen) {
 }
 playMusic('menu');
 
-let wantFullscreen = true;
+function isFullscreen(): boolean {
+  const d = document as Document & { webkitFullscreenElement?: Element };
+  return !!(d.fullscreenElement || d.webkitFullscreenElement) || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+}
+/** Begär helskärm och låst liggande läge. Måste anropas från ett tryck. */
 function tryFullscreen() {
-  if (!wantFullscreen || !isTouchDevice()) return;
-  wantFullscreen = false;
+  if (!isTouchDevice() || isFullscreen()) return;
   const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
   const p = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : (el.webkitRequestFullscreen?.(), undefined);
   const orient = window.screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
   Promise.resolve(p)
     .then(() => orient?.lock?.('landscape'))
-    .catch(() => { /* stöds inte, t.ex. iPhone */ });
+    .catch(() => { /* stöds inte, t.ex. Safari på iPhone */ });
+}
+// Gå in i helskärm vid varje tryck utanför matchen, så att man kommer tillbaka om man lämnat den
+addEventListener('pointerup', () => { if (screen !== 'fight') tryFullscreen(); });
+
+// Spärra zoom: nypzoom (Safari), dubbeltryck och flerfingersgester
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+}
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e as TouchEvent & { scale?: number }).scale !== 1) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => {
+  const now = performance.now();
+  if (now - lastTouchEnd < 350) e.preventDefault();
+  lastTouchEnd = now;
+}, { passive: false });
+addEventListener('contextmenu', e => e.preventDefault());
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
 }
 
 addEventListener('pointerdown', () => { unlockAudio(); unlockMusic(); }, { passive: true });
@@ -100,7 +123,7 @@ function tick() {
   switch (screen) {
     case 'title':
       if (screenT > 20 && consumeAnyPress()) {
-        tryFullscreen(); sfx.menu();
+        sfx.menu();
         stage = 0; startBout(0);
       }
       break;

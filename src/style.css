@@ -1,11 +1,12 @@
 html, body {
   margin: 0; padding: 0; height: 100%; overflow: hidden;
   background: #120c1c; color: #fff;
-  touch-action: none; user-select: none; -webkit-user-select: none;
+  touch-action: none; user-select: none; overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%; -webkit-user-select: none;
   -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
   font-family: system-ui, sans-serif;
 }
-#stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+#stage { touch-action: none; position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
 #game { image-rendering: pixelated; image-rendering: crisp-edges; background: #000; }
 
 #touch { position: fixed; inset: 0; pointer-events: none; }
