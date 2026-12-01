@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#120c1c" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Retrospel</title>
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <div id="stage">
+    <canvas id="game" width="320" height="180"></canvas>
+  </div>
+  <div id="touch" hidden>
+    <div id="stick"><div id="stick-base"></div><div id="stick-knob"></div></div>
+    <div id="btns">
+      <div class="btn" id="btn-b" data-btn="B"><span>SPARK</span></div>
+      <div class="btn" id="btn-a" data-btn="A"><span>SLAG</span></div>
+    </div>
+  </div>
+  <div id="rotate"><div>Vrid telefonen till liggande läge</div></div>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
