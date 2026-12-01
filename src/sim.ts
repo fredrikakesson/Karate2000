@@ -320,9 +320,10 @@ export function step(m: Match, inputs: [number, number]) {
   switch (m.phase) {
     case 'intro': {
       m.msg = m.pt < 50 ? 'REI' : m.pt < 90 ? 'KLARA' : 'BÖRJA!';
-      m.sub = '';
+      // Vid avgörande poäng (lika när tiden gick ut) visas det under hela starten
+      m.sub = m.suddenDeath ? 'AVGÖRANDE POÄNG' : '';
       if (m.pt === 90) m.events.push({ kind: 'start' });
-      if (m.pt >= 110) { m.phase = 'fight'; m.pt = 0; m.msg = ''; }
+      if (m.pt >= 110) { m.phase = 'fight'; m.pt = 0; m.msg = ''; m.sub = m.suddenDeath ? 'AVGÖRANDE POÄNG' : ''; }
       break;
     }
     case 'fight': {
@@ -367,7 +368,8 @@ export function step(m: Match, inputs: [number, number]) {
         m.msg = mv.value === 2 ? 'POÄNG!' : 'HALV POÄNG';
         m.sub = mv.name.toUpperCase();
         m.phase = 'point'; m.pt = 0;
-      } else if (m.clock <= 0) {
+      } else if (!m.suddenDeath && m.clock <= 0) {
+        // Under avgörande poäng står klockan still, så tiden kan inte gå ut igen
         m.clock = 0;
         m.phase = 'timeup'; m.pt = 0;
         m.msg = 'TIDEN UTE'; m.sub = '';
@@ -387,7 +389,7 @@ export function step(m: Match, inputs: [number, number]) {
       if (m.pt >= 80) {
         const [a, b] = m.f;
         if (a.halves !== b.halves) finish(m, a.halves > b.halves ? 0 : 1);
-        else { m.suddenDeath = true; resetPositions(m); m.sub = 'AVGÖRANDE POÄNG'; }
+        else { m.suddenDeath = true; resetPositions(m); }
       }
       break;
     }

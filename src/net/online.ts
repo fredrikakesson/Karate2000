@@ -6,7 +6,7 @@ import type { NetMsg } from './session';
 import { normalizeCode } from './codes';
 
 const APP_ID = 'github.com/fredrikakesson/karate2000';
-const PROTO = 1;
+const PROTO = 2; // höj när spellogiken ändras, så att olika versioner inte möts
 // ?relay=wss://... byter Nostr-relä (för test eller om de publika reläerna strular)
 const customRelay = new URLSearchParams(location.search).get('relay');
 const BASE = {
