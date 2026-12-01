@@ -60,7 +60,7 @@ function startBout(score: number) {
 
 function setScreen(s: Screen) {
   screen = s; screenT = 0; consumeAnyPress();
-  playMusic(s === 'fight' ? 'fight' : 'menu');
+  playMusic(s === 'fight' ? null : 'menu');
 }
 playMusic('menu');
 

@@ -37,7 +37,7 @@ npm run build    # bygger till dist/
 - `src/render.ts`, `src/font.ts`: pixelgrafik, egen pixelfont och HUD.
 - `src/input.ts`: tangentbord och touchkontroller.
 - `src/audio.ts`: syntetiserade ljudeffekter med WebAudio.
-- `src/music.ts` och `public/music/`: bakgrundsmusik ("Kung Fu Arcade" i menyerna, "Kung Fu Circuit" med lägre volym under matcherna).
+- `src/music.ts` och `public/music/`: bakgrundsmusik. "Kung Fu Arcade" spelas i menyerna, matcherna är utan musik, och "Kung Fu Circuit" är sparad till väntan vid anslutning i nätspelet.
 
 ## Publicering
 
