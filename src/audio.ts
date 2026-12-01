@@ -1,8 +1,8 @@
 // Syntetiserade ljud med WebAudio, inga ljudfiler behövs.
 let ac: AudioContext | null = null;
 let noiseBuf: AudioBuffer | null = null;
-export let muted = false;
-export function toggleMute() { muted = !muted; return muted; }
+let muted = false;
+export function setSfxMuted(m: boolean) { muted = m; }
 
 export function unlockAudio() {
   if (!ac) {
