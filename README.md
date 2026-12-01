@@ -36,7 +36,8 @@ npm run build    # bygger till dist/
 - `src/ai.ts`: datormotståndare med sju svårighetsnivåer.
 - `src/render.ts`, `src/font.ts`: pixelgrafik, egen pixelfont och HUD.
 - `src/input.ts`: tangentbord och touchkontroller.
-- `src/audio.ts`: syntetiserade ljud med WebAudio.
+- `src/audio.ts`: syntetiserade ljudeffekter med WebAudio.
+- `src/music.ts` och `public/music/`: bakgrundsmusik ("Kung Fu Arcade" i menyerna, "Kung Fu Circuit" med lägre volym under matcherna).
 
 ## Publicering
 
