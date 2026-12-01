@@ -37,8 +37,50 @@ html, body {
 
 #rotate {
   position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
-  background: #120c1c; font-size: 20px; text-align: center; padding: 24px;
+  background: #120c1c; font-size: 20px; text-align: center; padding: 24px; z-index: 10;
 }
 @media (orientation: portrait) and (pointer: coarse) {
   #rotate { display: flex; }
 }
+
+/* ---------- Menyer (DOM-lager ovanpå spelet) ---------- */
+#ui {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  pointer-events: none; z-index: 5;
+  font: 700 14px ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  text-transform: uppercase; letter-spacing: .04em; color: #fff;
+}
+#ui[hidden] { display: none; }
+#ui .panel {
+  pointer-events: auto; background: rgba(18, 12, 28, .92); border: 3px solid #ffe27a;
+  box-shadow: 4px 4px 0 #1a1020; padding: 14px 18px; width: min(460px, 92vw);
+  max-height: 88vh; overflow-y: auto; touch-action: pan-y;
+}
+#ui .panel.bare { background: none; border: 0; box-shadow: none; width: auto; }
+#ui h2 { margin: 0 0 10px; color: #ffe27a; font-size: 18px; }
+#ui p { margin: 6px 0; color: #d8c8f0; font-size: 12px; line-height: 1.5; text-transform: none; }
+#ui .row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+#ui button {
+  font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer;
+  background: #3a2a5a; color: #fff; border: 2px solid #fff; padding: 9px 12px; box-shadow: 3px 3px 0 #1a1020;
+}
+#ui button.main { background: #d8503a; border-color: #ffe27a; }
+#ui button.small { padding: 5px 9px; font-size: 12px; }
+#ui button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #1a1020; }
+#ui button.wide { width: 100%; }
+#ui input {
+  font: inherit; text-transform: uppercase; background: #120c1c; color: #ffe27a;
+  border: 2px solid #8a7ab0; padding: 8px; min-width: 0; flex: 1;
+}
+#ui .code { font-size: 32px; color: #ffe27a; letter-spacing: .25em; text-align: center; margin: 8px 0; user-select: text; -webkit-user-select: text; }
+#ui ul { list-style: none; margin: 4px 0; padding: 0; }
+#ui li { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px dashed #4a3a6a; }
+#ui li .busy { color: #8a7ab0; font-size: 11px; }
+#ui .err { color: #ff8a7a; }
+#ui .menu { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 22vh; pointer-events: auto; }
+#leave {
+  position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%);
+  z-index: 4; font: 700 11px ui-monospace, monospace; background: rgba(18,12,28,.7); color: #fff;
+  border: 2px solid rgba(255,255,255,.5); padding: 4px 10px;
+}
+#leave[hidden] { display: none; }

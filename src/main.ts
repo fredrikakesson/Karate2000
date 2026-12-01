@@ -2,9 +2,17 @@ import { AI_LEVELS, AiMem, aiInput, newAiMem } from './ai';
 import { sfx, toggleMute, unlockAudio } from './audio';
 import { drawText } from './font';
 import { playMusic, setMusicMuted, unlockMusic } from './music';
-import { consumeAnyPress, initInput, isTouchDevice, readInput } from './input';
+import { consumeAnyPress, initInput, isTouchDevice, readInput, setTouchVisible } from './input';
 import { Look, addFx, drawHud, drawMessage, drawScene } from './render';
-import { FPS, H, Match, W, newMatch, step } from './sim';
+import { FPS, H, Match, SimEvent, W, newMatch, step } from './sim';
+import type { Lobby, LobbyPlayer, MatchLink } from './net/online';
+import { makeCode, normalizeCode } from './net/codes';
+
+// Nätkoden (Trystero) laddas först när man väljer nätspel, så att startsidan går snabbt
+let onlineMod: Promise<typeof import('./net/online')> | null = null;
+const online = () => (onlineMod ??= import('./net/online'));
+import { RollbackSession } from './net/session';
+import { button, h, hide, panel, show, typing } from './ui';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -35,7 +43,7 @@ const OPPONENTS: Opp[] = [
 
 // ---------- Spelflöde ----------
 
-type Screen = 'title' | 'fight' | 'next' | 'gameover';
+type Screen = 'title' | 'fight' | 'next' | 'gameover' | 'net' | 'netfight';
 let screen: Screen = 'title';
 let screenT = 0;
 let match: Match = newMatch();
@@ -60,9 +68,21 @@ function startBout(score: number) {
 
 function setScreen(s: Screen) {
   screen = s; screenT = 0; consumeAnyPress();
-  playMusic(s === 'fight' ? null : 'menu');
+  playMusic(s === 'fight' || s === 'netfight' ? null : s === 'net' ? 'lobby' : 'menu');
+  leaveBtn.hidden = s !== 'netfight';
+  setTouchVisible(s === 'fight' || s === 'netfight');
+  if (s === 'title') showTitleMenu();
+  else if (s !== 'net') hide();
 }
-playMusic('menu');
+
+function startCpu() { sfx.menu(); stage = 0; startBout(0); }
+
+function showTitleMenu() {
+  show(h('div', { class: 'menu' },
+    button('MOT DATORN', startCpu, 'main'),
+    button('MOT VÄN ONLINE', () => { sfx.menu(); void enterNet(); }, 'main'),
+  ));
+}
 
 function isFullscreen(): boolean {
   const d = document as Document & { webkitFullscreenElement?: Element };
@@ -85,7 +105,10 @@ addEventListener('pointerup', () => { if (screen !== 'fight') tryFullscreen(); }
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) {
   document.addEventListener(ev, e => e.preventDefault(), { passive: false });
 }
-document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e as TouchEvent & { scale?: number }).scale !== 1) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => {
+  const inMenu = (e.target as Element | null)?.closest?.('#ui .panel');
+  if (e.touches.length > 1 || !inMenu) e.preventDefault();
+}, { passive: false });
 document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 let lastTouchEnd = 0;
 document.addEventListener('touchend', e => {
@@ -99,11 +122,20 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
 }
 
-addEventListener('pointerdown', () => { unlockAudio(); unlockMusic(); }, { passive: true });
-addEventListener('keydown', e => { unlockAudio(); unlockMusic(); if (e.code === 'KeyM') setMusicMuted(toggleMute()); });
+addEventListener('pointerdown', () => { unlockAudio(); unlockMusic(); }, { passive: true, capture: true });
+addEventListener('keydown', e => {
+  unlockAudio(); unlockMusic();
+  if (typing()) return;
+  if (e.code === 'KeyM') setMusicMuted(toggleMute());
+  if (screen === 'title' && !e.repeat && screenT > 20) {
+    if (e.code === 'KeyN') { sfx.menu(); void enterNet(); }
+    else if (['Enter', 'Space', 'KeyZ', 'KeyX', 'KeyJ', 'KeyK'].includes(e.code)) startCpu();
+  }
+  if (screen === 'netfight' && e.code === 'Escape') leaveNet('');
+}, { capture: true });
 
-function handleEvents(m: Match) {
-  for (const e of m.events) {
+function handleEvents(events: SimEvent[], me: 0 | 1 = 0) {
+  for (const e of events) {
     switch (e.kind) {
       case 'swing': sfx.swing(); break;
       case 'hit': sfx.hit(e.value === 2); addFx('hit', e.x!, e.y!, e.value === 2); break;
@@ -112,7 +144,7 @@ function handleEvents(m: Match) {
       case 'land': sfx.land(); break;
       case 'start': sfx.start(); break;
       case 'point': sfx.point(); break;
-      case 'win': (e.side === 0 ? sfx.win : sfx.lose)(); break;
+      case 'win': (e.side === me ? sfx.win : sfx.lose)(); break;
     }
   }
 }
@@ -122,16 +154,17 @@ function tick() {
   time++;
   switch (screen) {
     case 'title':
-      if (screenT > 20 && consumeAnyPress()) {
-        sfx.menu();
-        stage = 0; startBout(0);
-      }
+    case 'net':
+      consumeAnyPress();
+      break;
+    case 'netfight':
+      if (net) handleEvents(net.tick(readInput()), net.side);
       break;
     case 'fight': {
       const p1 = readInput();
       const p2 = aiInput(match, 1, aiLevel(), ai);
       step(match, [p1, p2]);
-      handleEvents(match);
+      handleEvents(match.events);
       if (match.phase === 'over' && match.pt > 150) {
         if (match.winner === 0) { stage++; setScreen('next'); }
         else {
@@ -151,6 +184,16 @@ function tick() {
 }
 
 function render() {
+  if (screen === 'netfight' && net) {
+    const m = net.game.m;
+    drawScene(ctx, m, netLooks, time);
+    drawHud(ctx, m, netLooks, `VINSTER ${net.game.wins[0]} - ${net.game.wins[1]}`);
+    drawMessage(ctx, m);
+    if (net.stalled > 20) drawText(ctx, 'VÄNTAR PÅ NÄTET...', W / 2, 92, '#ff9a7a', 1, 'center');
+    if (net.desync) drawText(ctx, 'OSYNK', W - 4, 172, '#ff6a5a', 1, 'right');
+    if (m.phase === 'over') drawText(ctx, 'NY MATCH STRAX', W / 2, 92, '#ffffff', 1, 'center');
+    return;
+  }
   if (screen === 'fight') {
     drawScene(ctx, match, looks, time);
     drawHud(ctx, match, looks, '');
@@ -164,13 +207,14 @@ function render() {
   ctx.fillStyle = 'rgba(18, 12, 28, 0.72)';
   ctx.fillRect(0, 0, W, H);
   const blink = Math.floor(time / 30) % 2 === 0;
-  if (screen === 'title') {
-    drawText(ctx, 'KARATE', W / 2, 30, '#ffe27a', 4, 'center');
-    drawText(ctx, '2000', W / 2, 64, '#ff7a5a', 4, 'center');
-    if (blink) drawText(ctx, isTouchDevice() ? 'TRYCK FÖR ATT BÖRJA' : 'TRYCK PÅ EN TANGENT', W / 2, 108, '#ffffff', 1, 'center');
-    drawText(ctx, isTouchDevice() ? 'SPAK: GÅ, HOPPA, HUKA. BAKÅT = BLOCK' : 'PILAR: GÅ, HOPPA, HUKA. BAKÅT = BLOCK', W / 2, 128, '#c8b8e8', 1, 'center');
-    drawText(ctx, isTouchDevice() ? 'SLAG / SPARK + RIKTNING = OLIKA TEKNIKER' : 'Z = SLAG, X = SPARK, + RIKTNING', W / 2, 138, '#c8b8e8', 1, 'center');
-    drawText(ctx, 'REKORD ' + String(best).padStart(6, '0'), W / 2, 160, '#ffd24a', 1, 'center');
+  if (screen === 'net') {
+    drawText(ctx, 'KARATE 2000', W / 2, 6, '#ffe27a', 2, 'center');
+  } else if (screen === 'title') {
+    drawText(ctx, 'KARATE', W / 2, 18, '#ffe27a', 4, 'center');
+    drawText(ctx, '2000', W / 2, 50, '#ff7a5a', 4, 'center');
+    drawText(ctx, isTouchDevice() ? 'SPAK: GÅ, HOPPA, HUKA. BAKÅT = BLOCK' : 'PILAR: GÅ, HOPPA, HUKA. BAKÅT = BLOCK', W / 2, 150, '#c8b8e8', 1, 'center');
+    drawText(ctx, isTouchDevice() ? 'SLAG / SPARK + RIKTNING = OLIKA TEKNIKER' : 'Z = SLAG, X = SPARK, + RIKTNING', W / 2, 159, '#c8b8e8', 1, 'center');
+    drawText(ctx, 'REKORD ' + String(best).padStart(6, '0'), W / 2, 170, '#ffd24a', 1, 'center');
   } else if (screen === 'next') {
     const o = opponent();
     drawText(ctx, 'VINST!', W / 2, 34, '#ffe27a', 3, 'center');
@@ -184,6 +228,176 @@ function render() {
     drawText(ctx, 'REKORD ' + String(best).padStart(6, '0'), W / 2, 106, '#ffffff', 1, 'center');
     drawText(ctx, 'NÅDDE: ' + opponent().rank, W / 2, 120, '#c8b8e8', 1, 'center');
     if (blink && screenT > 60) drawText(ctx, 'TRYCK FÖR ATT FORTSÄTTA', W / 2, 150, '#ffffff', 1, 'center');
+  }
+}
+
+// ---------- Nätspel ----------
+
+const leaveBtn = document.getElementById('leave') as HTMLButtonElement;
+leaveBtn.addEventListener('pointerdown', e => e.stopPropagation());
+leaveBtn.onclick = () => leaveNet('');
+
+const GUEST_LOOK: Look = { ...OPPONENTS[0].look };
+let lobby: Lobby | null = null;
+let link: MatchLink | null = null;
+let net: RollbackSession | null = null;
+let netLooks: [Look, Look] = [PLAYER, GUEST_LOOK];
+let lobbyPlayers: LobbyPlayer[] = [];
+let netView: 'menu' | 'waiting' = 'menu';
+let netNote = '';
+let pendingCode = '';
+let waitText = '';
+let challengedId = '';
+
+const NAME_CHARS = /[^A-ZÅÄÖ0-9 \-!.?]/g;
+function cleanName(n: string) { return n.toUpperCase().replace(NAME_CHARS, '').trim().slice(0, 10); }
+function loadName(): string {
+  try { const n = cleanName(localStorage.getItem('karate2000-name') ?? ''); if (n) return n; } catch { /* */ }
+  return 'SPELARE ' + Math.floor(10 + Math.random() * 90);
+}
+let myName = loadName();
+function saveName(n: string) { myName = cleanName(n) || myName; try { localStorage.setItem('karate2000-name', myName); } catch { /* */ } lobby?.setName(myName); }
+
+function inviteLink(code: string) {
+  const relay = new URLSearchParams(location.search).get('relay');
+  return location.origin + location.pathname + '?rum=' + code + (relay ? '&relay=' + encodeURIComponent(relay) : '');
+}
+
+async function enterNet(note = '') {
+  netNote = note;
+  netView = 'menu';
+  setScreen('net');
+  if (!lobby) {
+    panel(h('h2', { textContent: 'ANSLUTER...' }));
+    let mod;
+    try { mod = await online(); } catch { onlineMod = null; panel(h('h2', { textContent: 'KUNDE INTE LADDA NÄTSPELET' }), h('p', { textContent: 'Kontrollera uppkopplingen och försök igen.' }), button('TILLBAKA', () => setScreen('title'))); return; }
+    if (screen !== 'net' || lobby) { renderNet(); return; }
+    lobby = new mod.Lobby(myName);
+    lobby.onPlayers = list => { lobbyPlayers = list; if (screen === 'net' && netView === 'menu') renderNet(); };
+    lobby.onChallenge = (from, code) => {
+      if (screen !== 'net' || link) { lobby?.answer(from.id, code, false); return; }
+      sfx.point();
+      panel(
+        h('h2', { textContent: 'UTMANING!' }),
+        h('p', { textContent: `${from.name} vill möta dig.` }),
+        h('div', { class: 'row' },
+          button('ANTA', () => { lobby?.answer(from.id, code, true); joinMatch(code, false, `Ansluter till ${from.name}...`); }, 'main'),
+          button('NEJ TACK', () => { lobby?.answer(from.id, code, false); renderNet(); }),
+        ),
+      );
+    };
+    lobby.onAnswer = (fromId, code, ok) => {
+      if (fromId !== challengedId || code !== pendingCode) return;
+      if (!ok) { cancelLink(); enterNet('Utmaningen avböjdes.'); }
+      else waitText = 'Utmaningen antogs. Ansluter...';
+      if (netView === 'waiting') renderNet();
+    };
+  }
+  lobby.setBusy(false);
+  renderNet();
+}
+
+function renderNet() {
+  if (screen !== 'net') return;
+  if (netView === 'waiting') {
+    const url = inviteLink(pendingCode);
+    const share = async () => {
+      const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
+      try {
+        if (nav.share) await nav.share({ title: 'Karate 2000', text: `Möt mig i Karate 2000! Kod: ${pendingCode}`, url });
+        else { await navigator.clipboard.writeText(url); copied.textContent = 'Länken är kopierad!'; }
+      } catch { /* avbrutet */ }
+    };
+    const copied = h('p', { textContent: '' });
+    panel(
+      h('h2', { textContent: 'VÄNTAR PÅ MOTSTÅNDARE' }),
+      h('p', { textContent: waitText }),
+      h('div', { class: 'code', textContent: pendingCode }),
+      link?.host ? h('div', { class: 'row' }, button('DELA LÄNK', share, 'main wide')) : null,
+      link?.host ? h('p', { textContent: 'Din vän kan öppna länken eller skriva in koden under "Gå med med kod".' }) : null,
+      copied,
+      h('div', { class: 'row' }, button('AVBRYT', () => { cancelLink(); enterNet(); })),
+    );
+    return;
+  }
+  const nameInput = h('input', { value: myName, maxLength: 10, onchange: () => { saveName(nameInput.value); nameInput.value = myName; } });
+  const codeInput = h('input', { placeholder: 'KOD', maxLength: 8, autocapitalize: 'characters' } as Partial<HTMLInputElement>);
+  const list = lobbyPlayers.length
+    ? h('ul', {}, ...lobbyPlayers.map(p => h('li', {},
+        h('span', { textContent: p.name }),
+        p.busy ? h('span', { class: 'busy', textContent: 'SPELAR' }) : button('UTMANA', () => challenge(p), 'small'))))
+    : h('p', { textContent: 'Ingen annan väntar just nu. Du syns här för andra som öppnar nätspelet.' });
+  panel(
+    h('h2', { textContent: 'MOT VÄN ONLINE' }),
+    netNote ? h('p', { class: 'err', textContent: netNote }) : null,
+    h('div', { class: 'row' }, h('span', { textContent: 'NAMN' }), nameInput),
+    h('div', { class: 'row' }, button('SKAPA RUM OCH BJUD IN', createRoom, 'main wide')),
+    h('div', { class: 'row' }, codeInput, button('GÅ MED', () => {
+      const c = normalizeCode(codeInput.value);
+      if (c.length >= 4) joinMatch(c, false, 'Ansluter till rummet...');
+    })),
+    h('p', { textContent: 'SPELARE I LOBBYN' }),
+    list,
+    h('div', { class: 'row' }, button('TILLBAKA', () => { cancelLink(); lobby?.leave(); lobby = null; setScreen('title'); })),
+  );
+}
+
+function createRoom() {
+  saveName(myName);
+  joinMatch(makeCode(), true, 'Skicka koden eller länken till en vän.');
+}
+
+function challenge(p: LobbyPlayer) {
+  const code = makeCode();
+  challengedId = p.id;
+  lobby?.challenge(p.id, code, myName);
+  joinMatch(code, true, `Väntar på svar från ${p.name}...`);
+}
+
+async function joinMatch(code: string, host: boolean, text: string) {
+  const mod = await online();
+  cancelLink();
+  pendingCode = code;
+  waitText = text;
+  netView = 'waiting';
+  netNote = '';
+  const l: MatchLink = new mod.MatchLink(code, host, myName);
+  link = l;
+  l.onReady = opp => {
+    if (link !== l) return;
+    const side: 0 | 1 = host ? 0 : 1;
+    net = new RollbackSession(side, l);
+    l.onMessage = msg => net?.receive(msg);
+    const me: Look = { ...PLAYER, name: myName };
+    const them: Look = { ...GUEST_LOOK, name: opp };
+    // Värden har alltid vit dräkt till vänster, gästen röd till höger
+    netLooks = side === 0 ? [me, them] : [{ ...PLAYER, name: opp }, { ...GUEST_LOOK, name: myName }];
+    lobby?.setBusy(true);
+    setScreen('netfight');
+  };
+  l.onLeft = () => { if (link === l) leaveNet('Motståndaren lämnade matchen.'); };
+  l.onError = t => { if (link === l) { cancelLink(); enterNet(t); } };
+  if (screen !== 'net') setScreen('net');
+  renderNet();
+}
+
+function cancelLink() {
+  link?.leave();
+  link = null;
+  net = null;
+  challengedId = '';
+}
+
+function leaveNet(note: string) {
+  cancelLink();
+  enterNet(note);
+}
+
+// Inbjudningslänk: ?rum=KOD
+{
+  const code = normalizeCode(new URLSearchParams(location.search).get('rum') ?? '');
+  if (code.length >= 4) {
+    queueMicrotask(async () => { await enterNet(); await joinMatch(code, false, 'Ansluter till din vän...'); });
   }
 }
 
@@ -203,4 +417,5 @@ document.addEventListener('visibilitychange', () => { last = performance.now(); 
 requestAnimationFrame(frame);
 
 // För felsökning i konsolen
-(window as unknown as { __k2000: unknown }).__k2000 = { get match() { return match; }, get screen() { return screen; } };
+(window as unknown as { __k2000: unknown }).__k2000 = { get match() { return match; }, get screen() { return screen; }, get net() { return net; } };
+setScreen('title');

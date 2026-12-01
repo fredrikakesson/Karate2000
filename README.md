@@ -43,6 +43,17 @@ npm run build    # bygger till dist/
 
 GitHub Actions (`.github/workflows/deploy.yml`) bygger och publicerar till GitHub Pages vid varje push till `main`. Pages måste slås på en gång: **Settings → Pages → Source: GitHub Actions**.
 
-## Planerat
+## Nätspel
 
-- Nätspel mot vänner med [Trystero](https://github.com/dmotz/trystero) (WebRTC utan egen server) och rollback-nätkod.
+Välj **MOT VÄN ONLINE** på startskärmen:
+
+- **Skapa rum och bjud in:** du får en kod och en länk att dela. Vännen öppnar länken eller skriver in koden.
+- **Lobbyn:** alla som är inne i nätspelsmenyn syns i en lista, och du kan utmana dem direkt.
+
+Webbläsarna hittar varandra via publika Nostr-reläer med [Trystero](https://github.com/dmotz/trystero) och spelar sedan direkt mot varandra över WebRTC, utan egen server. Nätkoden är rollback med två bildrutors input-fördröjning (`src/net/session.ts`): motståndarens input gissas tills den kommer fram, och vid fel gissning spolas spelet tillbaka och räknas om.
+
+- `src/net/online.ts`: lobby och matchrum (Trystero).
+- `src/net/session.ts`: rollback, tidssynk och kontrollsummor som upptäcker osynk.
+- `?relay=wss://...` i adressen byter Nostr-relä, till exempel för test mot ett lokalt relä.
+
+Vissa mobilnät och företagsnät tillåter inte direktkopplingar. Då behövs en TURN-server, vilket inte finns med ännu.
