@@ -15,6 +15,11 @@ const G: Record<string, string> = {
   Y: '10001100010101000100001000010000100', Z: '11111000010001000100010001000011111',
   'Å': '00100000000111010001111111000110001', 'Ä': '01010000000111010001111111000110001',
   'Ö': '01010000000111010001100011000101110',
+  'É': '00010001001111110000111101000011111',
+  'È': '01000001001111110000111101000011111',
+  'Ü': '01010000001000110001100011000101110',
+  'Ø': '01111100111010110101101011100111110',
+  'Æ': '01111101001010011111101001010010111',
   '0': '01110100011001110101110011000101110', '1': '00100011000010000100001000010001110',
   '2': '01110100010000100010001000100011111', '3': '11111000100010000010000011000101110',
   '4': '00010001100101010010111110001000010', '5': '11111100001111000001000011000101110',
@@ -30,6 +35,17 @@ const G: Record<string, string> = {
   ' ': '00000000000000000000000000000000000',
 };
 
+/** Tecken som saknas i fonten visas som sin grundbokstav (t.ex. Ñ som N), annars som '?'. */
+function glyph(ch: string): string {
+  return G[ch] ?? G[ch.normalize('NFD')[0]] ?? G['?'];
+}
+
+/** Sant om tecknet kan ritas (direkt eller via grundbokstaven). */
+export function canDraw(ch: string): boolean {
+  const u = ch.toUpperCase();
+  return u in G || u.normalize('NFD')[0] in G;
+}
+
 export function textWidth(s: string, scale = 1): number {
   return s.length ? (s.length * 6 - 1) * scale : 0;
 }
@@ -44,7 +60,7 @@ export function drawText(
   const pass = (col: string, ox: number, oy: number) => {
     ctx.fillStyle = col;
     for (let i = 0; i < s.length; i++) {
-      const g = G[s[i]] ?? G['?'];
+      const g = glyph(s[i]);
       for (let p = 0; p < 35; p++) {
         if (g.charCodeAt(p) === 49) ctx.fillRect(sx + i * 6 * scale + (p % 5) * scale + ox, y + Math.floor(p / 5) * scale + oy, scale, scale);
       }
