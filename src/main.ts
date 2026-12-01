@@ -1,7 +1,7 @@
 import { AI_LEVELS, AiMem, aiInput, newAiMem } from './ai';
 import { sfx, unlockAudio } from './audio';
 import { settings, updateSettings } from './settings';
-import { drawText } from './font';
+import { canDraw, drawText } from './font';
 import { playMusic, unlockMusic } from './music';
 import { consumeAnyPress, initInput, isTouchDevice, readInput, setTouchVisible } from './input';
 import { Look, addFx, drawHud, drawMessage, drawScene } from './render';
@@ -282,8 +282,8 @@ let pendingCode = '';
 let waitText = '';
 let challengedId = '';
 
-const NAME_CHARS = /[^A-ZÅÄÖ0-9 \-!.?]/g;
-function cleanName(n: string) { return n.toUpperCase().replace(NAME_CHARS, '').trim().slice(0, 10); }
+// Namn får innehålla alla tecken som pixelfonten kan rita, inklusive å, ä, ö, é, ü m.fl.
+function cleanName(n: string) { return [...n.toUpperCase()].filter(c => canDraw(c)).join('').replace(/\s+/g, ' ').trim().slice(0, 10); }
 function loadName(): string {
   try { const n = cleanName(localStorage.getItem('karate2000-name') ?? ''); if (n) return n; } catch { /* */ }
   return 'SPELARE ' + Math.floor(10 + Math.random() * 90);
