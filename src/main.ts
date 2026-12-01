@@ -1,7 +1,8 @@
 import { AI_LEVELS, AiMem, aiInput, newAiMem } from './ai';
-import { sfx, toggleMute, unlockAudio } from './audio';
+import { sfx, unlockAudio } from './audio';
+import { settings, updateSettings } from './settings';
 import { drawText } from './font';
-import { playMusic, setMusicMuted, unlockMusic } from './music';
+import { playMusic, unlockMusic } from './music';
 import { consumeAnyPress, initInput, isTouchDevice, readInput, setTouchVisible } from './input';
 import { Look, addFx, drawHud, drawMessage, drawScene } from './render';
 import { FPS, H, Match, SimEvent, W, newMatch, step } from './sim';
@@ -43,7 +44,7 @@ const OPPONENTS: Opp[] = [
 
 // ---------- Spelflöde ----------
 
-type Screen = 'press' | 'title' | 'fight' | 'next' | 'gameover' | 'net' | 'netfight';
+type Screen = 'press' | 'title' | 'settings' | 'fight' | 'next' | 'gameover' | 'net' | 'netfight';
 let screen: Screen = 'press';
 let screenT = 0;
 let match: Match = newMatch();
@@ -72,7 +73,22 @@ function setScreen(s: Screen) {
   leaveBtn.hidden = s !== 'netfight';
   setTouchVisible(s === 'fight' || s === 'netfight');
   if (s === 'title') showTitleMenu();
+  else if (s === 'settings') showSettings();
   else if (s !== 'net') hide();
+}
+
+function showSettings() {
+  const toggle = (label: string, on: boolean, change: () => void) =>
+    h('div', { class: 'row' },
+      h('span', { textContent: label, class: 'grow' }),
+      button(on ? 'PÅ' : 'AV', () => { change(); sfx.menu(); showSettings(); }, on ? 'main toggle' : 'toggle'));
+  panel(
+    h('h2', { textContent: 'INSTÄLLNINGAR' }),
+    toggle('MUSIK', settings.music, () => updateSettings({ music: !settings.music })),
+    toggle('LJUDEFFEKTER', settings.sfx, () => updateSettings({ sfx: !settings.sfx })),
+    h('p', { textContent: 'Sparas i den här webbläsaren. På tangentbord stänger M av eller sätter på allt ljud.' }),
+    h('div', { class: 'row' }, button('TILLBAKA', () => { sfx.menu(); setScreen('title'); })),
+  );
 }
 
 function startCpu() { sfx.menu(); stage = 0; startBout(0); }
@@ -81,6 +97,7 @@ function showTitleMenu() {
   show(h('div', { class: 'menu' },
     button('MOT DATORN', startCpu, 'main'),
     button('MOT VÄN ONLINE', () => { sfx.menu(); void enterNet(); }, 'main'),
+    button('INSTÄLLNINGAR', () => { sfx.menu(); setScreen('settings'); }),
   ));
 }
 
@@ -126,7 +143,12 @@ addEventListener('pointerdown', () => { unlockAudio(); unlockMusic(); }, { passi
 addEventListener('keydown', e => {
   unlockAudio(); unlockMusic();
   if (typing()) return;
-  if (e.code === 'KeyM') setMusicMuted(toggleMute());
+  if (e.code === 'KeyM') {
+    const on = !(settings.music || settings.sfx);
+    updateSettings({ music: on, sfx: on });
+    if (screen === 'settings') showSettings();
+  }
+  if (screen === 'settings' && e.code === 'Escape') setScreen('title');
   if (screen === 'title' && !e.repeat && screenT > 20) {
     if (e.code === 'KeyN') { sfx.menu(); void enterNet(); }
     else if (['Enter', 'Space', 'KeyZ', 'KeyX', 'KeyJ', 'KeyK'].includes(e.code)) startCpu();
@@ -158,6 +180,7 @@ function tick() {
       if (screenT > 10 && consumeAnyPress()) { sfx.menu(); setScreen('title'); }
       break;
     case 'title':
+    case 'settings':
     case 'net':
       consumeAnyPress();
       break;
@@ -207,12 +230,12 @@ function render() {
   // Menyskärmar ritas ovanpå en lugn bakgrundsscen
   const idle = newMatch();
   idle.f[0].act = 'idle'; idle.f[1].act = 'idle';
-  const calm = screen === 'title' || screen === 'press' || screen === 'net';
+  const calm = screen === 'title' || screen === 'settings' || screen === 'press' || screen === 'net';
   drawScene(ctx, calm ? idle : match, [PLAYER, calm ? OPPONENTS[0].look : looks[1]], time);
   ctx.fillStyle = 'rgba(18, 12, 28, 0.72)';
   ctx.fillRect(0, 0, W, H);
   const blink = Math.floor(time / 30) % 2 === 0;
-  if (screen === 'net') {
+  if (screen === 'net' || screen === 'settings') {
     drawText(ctx, 'KARATE 2000', W / 2, 6, '#ffe27a', 2, 'center');
   } else if (screen === 'press') {
     drawText(ctx, 'KARATE', W / 2, 30, '#ffe27a', 4, 'center');
