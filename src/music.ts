@@ -45,9 +45,24 @@ function apply() {
 
 /** Anropas vid första tryck/tangent, eftersom webbläsare kräver en användarhandling för ljud. */
 export function unlockMusic() {
-  if (unlocked) return;
-  unlocked = true;
-  apply();
+  if (!unlocked) {
+    unlocked = true;
+    // iPhone/Safari kräver att varje ljudelement startas inifrån en användarhandling.
+    // Starta och pausa därför alla spår direkt i första trycket, så får de spelas senare.
+    for (const t of Object.keys(SRC) as Track[]) {
+      if (t === wanted) continue;
+      const a = player(t);
+      a.muted = true;
+      a.play().then(() => { if (current !== t) a.pause(); a.muted = false; }).catch(() => { a.muted = false; });
+    }
+    apply();
+    return;
+  }
+  // Om uppspelningen blockerades tidigare, försök igen vid nästa tryck
+  if (current && !muted) {
+    const a = player(current);
+    if (a.paused) a.play().catch(() => {});
+  }
 }
 
 export function playMusic(t: Track | null) { wanted = t; apply(); }
