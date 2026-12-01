@@ -1,13 +1,14 @@
 // Bakgrundsmusik. Filerna ligger i public/music/ och laddas först när de behövs.
 // Saknas en fil spelas helt enkelt ingen musik.
-export type Track = 'menu' | 'fight';
+// Matcherna spelas utan musik för 80-talskänslans skull.
+// 'lobby' (Kung Fu Circuit) är reserverad för väntan när man ansluter till en vän i nätspelet.
+export type Track = 'menu' | 'lobby';
 
 const SRC: Record<Track, string> = {
   menu: './music/menu.mp3',
-  fight: './music/fight.mp3',
+  lobby: './music/lobby.mp3',
 };
-// Matchmusiken ligger lägre så att ljudeffekterna hörs
-const VOLUME: Record<Track, number> = { menu: 0.55, fight: 0.25 };
+const VOLUME: Record<Track, number> = { menu: 0.55, lobby: 0.45 };
 
 const players: Partial<Record<Track, HTMLAudioElement>> = {};
 let current: Track | null = null;
@@ -43,11 +44,18 @@ function apply() {
   }
 }
 
-/** Anropas vid första tryck/tangent, eftersom webbläsare kräver en användarhandling för ljud. */
+/** Anropas vid varje tryck/tangent. iPhone/Safari kräver att uppspelning startas från en användarhandling. */
 export function unlockMusic() {
-  if (unlocked) return;
-  unlocked = true;
-  apply();
+  if (!unlocked) {
+    unlocked = true;
+    apply();
+    return;
+  }
+  // Om uppspelningen blockerades tidigare, försök igen vid nästa tryck
+  if (current && !muted) {
+    const a = player(current);
+    if (a.paused) a.play().catch(() => {});
+  }
 }
 
 export function playMusic(t: Track | null) { wanted = t; apply(); }
