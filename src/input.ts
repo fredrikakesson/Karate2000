@@ -57,13 +57,16 @@ function initTouch() {
   const place = (el: HTMLElement, x: number, y: number) => {
     el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.bottom = 'auto';
   };
+  // Viloläge i CSS-enheter, inte uppmätta pixlar: när kontrollerna är dolda (t.ex. på
+  // startskärmen) har spakytan höjden 0, och då hamnade spaken uppe i hörnet på iPhone.
   const home = () => {
-    const r = stick.getBoundingClientRect();
-    const x = 100, y = r.height - 90;
-    place(base, x, y); place(knob, x, y);
+    for (const el of [base, knob]) {
+      el.style.left = 'calc(100px + env(safe-area-inset-left, 0px))';
+      el.style.top = 'calc(100% - 90px)';
+      el.style.bottom = 'auto';
+    }
   };
   home();
-  addEventListener('resize', home);
 
   const update = (cx: number, cy: number) => {
     let dx = cx - ox, dy = cy - oy;
