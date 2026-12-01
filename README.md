@@ -1,5 +1,7 @@
 # Karate 2000
 
+### ▶ [Spela nu: fredrikakesson.github.io/Karate2000](https://fredrikakesson.github.io/Karate2000/)
+
 Ett eget 1-mot-1 karatespel i retrostil, byggt för att spelas i liggande läge på mobilen. Spelet är en statisk webbsida och körs direkt från GitHub Pages.
 
 ## Spela
