@@ -43,8 +43,8 @@ const OPPONENTS: Opp[] = [
 
 // ---------- Spelflöde ----------
 
-type Screen = 'title' | 'fight' | 'next' | 'gameover' | 'net' | 'netfight';
-let screen: Screen = 'title';
+type Screen = 'press' | 'title' | 'fight' | 'next' | 'gameover' | 'net' | 'netfight';
+let screen: Screen = 'press';
 let screenT = 0;
 let match: Match = newMatch();
 let stage = 0;
@@ -153,6 +153,10 @@ function tick() {
   screenT++;
   time++;
   switch (screen) {
+    case 'press':
+      // Första trycket låser upp ljudet (webbläsarna kräver det) och startar menymusiken
+      if (screenT > 10 && consumeAnyPress()) { sfx.menu(); setScreen('title'); }
+      break;
     case 'title':
     case 'net':
       consumeAnyPress();
@@ -203,12 +207,18 @@ function render() {
   // Menyskärmar ritas ovanpå en lugn bakgrundsscen
   const idle = newMatch();
   idle.f[0].act = 'idle'; idle.f[1].act = 'idle';
-  drawScene(ctx, screen === 'title' ? idle : match, [PLAYER, screen === 'title' ? OPPONENTS[0].look : looks[1]], time);
+  const calm = screen === 'title' || screen === 'press' || screen === 'net';
+  drawScene(ctx, calm ? idle : match, [PLAYER, calm ? OPPONENTS[0].look : looks[1]], time);
   ctx.fillStyle = 'rgba(18, 12, 28, 0.72)';
   ctx.fillRect(0, 0, W, H);
   const blink = Math.floor(time / 30) % 2 === 0;
   if (screen === 'net') {
     drawText(ctx, 'KARATE 2000', W / 2, 6, '#ffe27a', 2, 'center');
+  } else if (screen === 'press') {
+    drawText(ctx, 'KARATE', W / 2, 30, '#ffe27a', 4, 'center');
+    drawText(ctx, '2000', W / 2, 64, '#ff7a5a', 4, 'center');
+    if (blink) drawText(ctx, isTouchDevice() ? 'TRYCK FÖR ATT STARTA' : 'TRYCK PÅ EN TANGENT', W / 2, 116, '#ffffff', 1, 'center');
+    drawText(ctx, 'REKORD ' + String(best).padStart(6, '0'), W / 2, 170, '#ffd24a', 1, 'center');
   } else if (screen === 'title') {
     drawText(ctx, 'KARATE', W / 2, 18, '#ffe27a', 4, 'center');
     drawText(ctx, '2000', W / 2, 50, '#ff7a5a', 4, 'center');
@@ -418,4 +428,4 @@ requestAnimationFrame(frame);
 
 // För felsökning i konsolen
 (window as unknown as { __k2000: unknown }).__k2000 = { get match() { return match; }, get screen() { return screen; }, get net() { return net; } };
-setScreen('title');
+setScreen('press');
