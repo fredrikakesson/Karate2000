@@ -1,4 +1,5 @@
 import { IN } from './sim';
+import { typing } from './ui';
 
 // Tangentbord: piltangenter/WASD + Z/J = slag, X/K = spark
 const KEYMAP: Record<string, number> = {
@@ -15,6 +16,7 @@ let latch = 0; // knappar som trycktes sedan senaste avläsningen, så att snabb
 
 export function initInput() {
   addEventListener('keydown', e => {
+    if (typing()) return;
     const b = KEYMAP[e.code];
     if (b) { keys |= b; latch |= b & (IN.A | IN.B); e.preventDefault(); }
     if (!e.repeat) anyPress = true;
@@ -34,10 +36,18 @@ export function isTouchDevice(): boolean {
   return matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 }
 
-function initTouch() {
+let touchWanted = false;
+let touchSeen = false;
+/** Touchkontrollerna visas bara under matcher. */
+export function setTouchVisible(v: boolean) {
+  touchWanted = v;
   const root = document.getElementById('touch')!;
-  if (isTouchDevice()) root.hidden = false;
-  addEventListener('touchstart', () => { root.hidden = false; }, { once: true, passive: true });
+  root.hidden = !(v && (touchSeen || isTouchDevice()));
+  if (root.hidden) { touchDir = 0; touchBtn = 0; }
+}
+
+function initTouch() {
+  addEventListener('touchstart', () => { touchSeen = true; setTouchVisible(touchWanted); }, { once: true, passive: true });
 
   const stick = document.getElementById('stick')!;
   const base = document.getElementById('stick-base')!;
