@@ -1,6 +1,7 @@
 import { AI_LEVELS, AiMem, aiInput, newAiMem } from './ai';
 import { sfx, toggleMute, unlockAudio } from './audio';
 import { drawText } from './font';
+import { playMusic, setMusicMuted, unlockMusic } from './music';
 import { consumeAnyPress, initInput, isTouchDevice, readInput } from './input';
 import { Look, addFx, drawHud, drawMessage, drawScene } from './render';
 import { FPS, H, Match, W, newMatch, step } from './sim';
@@ -57,7 +58,11 @@ function startBout(score: number) {
   setScreen('fight');
 }
 
-function setScreen(s: Screen) { screen = s; screenT = 0; consumeAnyPress(); }
+function setScreen(s: Screen) {
+  screen = s; screenT = 0; consumeAnyPress();
+  playMusic(s === 'fight' ? 'fight' : 'menu');
+}
+playMusic('menu');
 
 let wantFullscreen = true;
 function tryFullscreen() {
@@ -71,8 +76,8 @@ function tryFullscreen() {
     .catch(() => { /* stöds inte, t.ex. iPhone */ });
 }
 
-addEventListener('pointerdown', () => { unlockAudio(); }, { passive: true });
-addEventListener('keydown', e => { unlockAudio(); if (e.code === 'KeyM') toggleMute(); });
+addEventListener('pointerdown', () => { unlockAudio(); unlockMusic(); }, { passive: true });
+addEventListener('keydown', e => { unlockAudio(); unlockMusic(); if (e.code === 'KeyM') setMusicMuted(toggleMute()); });
 
 function handleEvents(m: Match) {
   for (const e of m.events) {
